@@ -9,6 +9,7 @@ const RidesPage = lazy(() => import('./pages/RidesPage.jsx'));
 const FleetPage = lazy(() => import('./pages/FleetPage.jsx'));
 const DriversPage = lazy(() => import('./pages/DriversPage.jsx'));
 const DatabaseLabPage = lazy(() => import('./pages/DatabaseLabPage.jsx'));
+const TrackingPage = lazy(() => import('./pages/TrackingPage.jsx'));
 const LoginPage = lazy(() => import('./pages/LoginPage.jsx'));
 
 function RouteLoading() {
@@ -42,6 +43,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="book" element={<BookingPage />} />
           <Route path="rides" element={<RidesPage />} />
+          <Route path="tracking/:bookingId" element={<TrackingPage />} />
           <Route path="fleet" element={<PrivateRoute adminOnly><FleetPage /></PrivateRoute>} />
           <Route path="drivers" element={<PrivateRoute adminOnly><DriversPage /></PrivateRoute>} />
           <Route path="database-lab" element={<PrivateRoute adminOnly><DatabaseLabPage /></PrivateRoute>} />

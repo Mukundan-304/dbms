@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowRight, Check, CircleHelp, Code2, Database, GitBranch, Layers3, Link as LinkIcon, Pencil, Play, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Table2, Terminal, Trash2, Waypoints, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, CircleHelp, Code2, Database, GitBranch, Layers3, Link as LinkIcon, MapPinned, Play, RotateCcw, Search, ShieldCheck, Sparkles, Table2, Terminal, Waypoints } from 'lucide-react';
 import PageHeader from '../components/PageHeader.jsx';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
@@ -16,7 +16,7 @@ const tabs = [
   { id: 'procedures', label: 'Procedures', icon: Terminal },
   { id: 'constraints', label: 'Constraints', icon: ShieldCheck },
   { id: 'indexes', label: 'Indexes & EXPLAIN', icon: Search },
-  { id: 'mongodb', label: 'MongoDB CRUD', icon: Database },
+  { id: 'tracking', label: 'Driver tracking', icon: MapPinned },
 ];
 
 const entities = [
@@ -113,7 +113,7 @@ export default function DatabaseLabPage() {
 
   return (
     <>
-      <PageHeader eyebrow="THE ENGINE ROOM" title="Database Lab." description="Run real queries, trace relational links and explore SQL and document databases." action={<span className="live-database"><span className="online-dot" /> LIVE MYSQL</span>} />
+      <PageHeader eyebrow="THE ENGINE ROOM" title="Database Architecture." description="Explore the existing relational design and how MongoDB adds temporary live-driver telemetry." action={<span className="live-database"><span className="online-dot" /> LIVE MYSQL</span>} />
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {loading ? <div className="loading-panel"><span className="spinner" />Connecting to the RideFlow database…</div> : (
         <div className="lab-shell">
@@ -142,135 +142,66 @@ export default function DatabaseLabPage() {
             {activeTab === 'procedures' && <ProcedurePanel procedures={procedures} runAction={runAction} notice={notice} />}
             {activeTab === 'constraints' && <ConstraintPanel constraints={constraints} runAction={runAction} notice={notice} />}
             {activeTab === 'indexes' && <IndexPanel schema={schema} runAction={runAction} />}
-            {activeTab === 'mongodb' && <MongoPanel />}
+            {activeTab === 'tracking' && <TrackingArchitecturePanel />}
           </section>
-          <div className="lab-footnote"><Database size={14} /> {activeTab === 'mongodb' ? 'MongoDB documents are stored separately from RideFlow’s relational MySQL records.' : 'Results are fetched from the connected MySQL database. This lab never executes arbitrary SQL.'}</div>
+          <div className="lab-footnote"><Database size={14} /> {activeTab === 'tracking' ? 'MongoDB stores expiring driver-location samples only; RideFlow’s existing MySQL schema remains the source of truth.' : 'Results are fetched from the connected MySQL database. This lab never executes arbitrary SQL.'}</div>
         </div>
       )}
     </>
   );
 }
 
-function MongoPanel() {
-  const [documents, setDocuments] = useState([]);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [editingId, setEditingId] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
+function TrackingArchitecturePanel() {
+  const [architecture, setArchitecture] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
 
-  async function loadDocuments() {
-    setError('');
-    setLoading(true);
-    try {
-      const result = await api('/lab/mongodb/documents');
-      setDocuments(result.documents);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { loadDocuments(); }, []);
-
-  function resetForm() {
-    setTitle('');
-    setDescription('');
-    setEditingId(null);
-  }
-
-  async function saveDocument(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const result = await api(editingId ? `/lab/mongodb/documents/${editingId}` : '/lab/mongodb/documents', {
-        method: editingId ? 'PUT' : 'POST',
-        body: { title, description },
-      });
-      setMessage(editingId ? 'MongoDB document updated.' : 'MongoDB document created.');
-      resetForm();
-      await loadDocuments();
-      return result;
-    } catch (requestError) {
-      setError(requestError.message);
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deleteDocument(id) {
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      await api(`/lab/mongodb/documents/${id}`, { method: 'DELETE' });
-      setDocuments((current) => current.filter((document) => document.id !== id));
-      setMessage('MongoDB document deleted.');
-      setDeletingId(null);
-      if (editingId === id) resetForm();
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    let active = true;
+    api('/tracking/architecture')
+      .then((result) => active && setArchitecture(result))
+      .catch((requestError) => active && setError(requestError.message))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="lab-panel">
-      <PanelHeading kicker="DOCUMENT DATABASE · MONGODB" title="Create, read, update, and delete." description="Try CRUD on MongoDB ride notes. These flexible documents live in MongoDB, separate from the normalized MySQL booking tables." right={<span className="count-pill">{documents.length} loaded</span>} />
-      <div className="mongodb-model-note">
-        <strong>Collection model · lab_documents</strong>
-        <code>_id: ObjectId · title · description · createdAt · updatedAt</code>
-        <span>Documents are validated by the API and sorted by most recently updated.</span>
-      </div>
+      <PanelHeading kicker="MONGODB · LIVE TELEMETRY" title="Temporary driver tracking." description="MongoDB stores changing GPS samples only. Driver identity, booking assignment and ride status are always read from MySQL." right={<span className="count-pill">{architecture?.collection || 'driver_locations'}</span>} />
       {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {message && <div className="alert alert-success" role="status">{message}</div>}
-      <div className="mongodb-layout">
-        <form className="mongodb-editor" onSubmit={saveDocument}>
-          <div className="section-heading"><div><h3>{editingId ? 'Update document' : 'Add a ride note'}</h3><p>Saved as a MongoDB document.</p></div></div>
-          <label>Title
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} required placeholder="e.g. Airport pickup notes" />
-          </label>
-          <label>Description
-            <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} required rows={5} placeholder="Add flexible note data for this demo." />
-          </label>
-          <div className="mongodb-form-actions">
-            <button className="button button-dark" disabled={busy || loading}>{editingId ? <Save size={14} /> : <Plus size={14} />}{editingId ? 'Save changes' : 'Create document'}</button>
-            {editingId && <button className="button button-outline" type="button" disabled={busy} onClick={resetForm}><X size={14} />Cancel</button>}
+      {loading
+        ? <div className="loading-panel"><span className="spinner" />Reading MongoDB tracking indexes…</div>
+        : architecture && <>
+          <div className="tracking-architecture-grid">
+            <article className="tracking-architecture-card">
+              <span className="eyebrow">DOCUMENT SHAPE</span>
+              <pre className="sql-code"><code>{`{
+  "driver_id": "<drivers.driver_id>",
+  "booking_id": "<bookings.booking_id>",
+  "latitude": 12.9716,
+  "longitude": 77.5946,
+  "speed": 35,
+  "heading": 180,
+  "timestamp": "ISODate"
+}`}</code></pre>
+              <p>IDs are references to existing MySQL rows. MongoDB stores no customer, driver, vehicle, payment, or booking records.</p>
+            </article>
+            <article className="tracking-architecture-card">
+              <span className="eyebrow">LIVE COLLECTION INDEXES</span>
+              <div className="tracking-index-list">{architecture.indexes.map((index) => <div className="tracking-index-row" key={index.name}>
+                <strong>{index.name}</strong>
+                <code>{JSON.stringify(index.key)}</code>
+                {index.expireAfterSeconds !== null && <small>TTL · {Math.round(index.expireAfterSeconds / 86400)} days</small>}
+              </div>)}</div>
+              <p>Indexes are read from the connected MongoDB collection. Samples expire after {architecture.retentionDays} days.</p>
+            </article>
           </div>
-          <p className="mongodb-limit-note">Title: up to 100 characters · Description: up to 1,000 characters</p>
-        </form>
-        <section className="mongodb-records">
-          <div className="section-heading"><div><h3>MongoDB documents</h3><p>Showing the latest 100 notes.</p></div><button className="button button-outline" type="button" disabled={loading || busy} onClick={loadDocuments}>Refresh</button></div>
-          {loading
-            ? <div className="loading-panel"><span className="spinner" />Loading MongoDB documents…</div>
-            : documents.length
-              ? <div className="mongodb-document-list">{documents.map((document) => <article className="mongodb-document" key={document.id}>
-                <div className="mongodb-document-head"><div><h4>{document.title}</h4><small>{new Date(document.updatedAt).toLocaleString()}</small></div>
-                  <div className="mongodb-document-actions">
-                    <button className="button button-outline" type="button" disabled={busy} aria-label={`Edit ${document.title}`} onClick={() => { setTitle(document.title); setDescription(document.description); setEditingId(document.id); setMessage(''); }}><Pencil size={13} />Edit</button>
-                    <button className="button button-outline" type="button" disabled={busy} aria-label={`Delete ${document.title}`} onClick={() => setDeletingId(document.id)}><Trash2 size={13} />Delete</button>
-                  </div>
-                </div>
-                <p>{document.description}</p>
-                {deletingId === document.id && <div className="mongodb-delete-confirm" role="group" aria-label="Confirm deletion">
-                  <span>Delete this document?</span>
-                  <button type="button" className="button button-dark" disabled={busy} onClick={() => deleteDocument(document.id)}>Confirm</button>
-                  <button type="button" className="button button-outline" disabled={busy} onClick={() => setDeletingId(null)}>Cancel</button>
-                </div>}
-                <code>{document.id}</code>
-              </article>)}</div>
-              : <div className="result-empty">No MongoDB documents yet. Create one to try the CRUD flow.</div>}
-        </section>
+          <div className="tracking-responsibility-grid">
+            <article><span>MYSQL · SOURCE OF TRUTH</span><p>Existing customers, drivers, vehicles, bookings, assignments, payments, reviews and status history. Existing keys, triggers, procedures and transactions stay unchanged.</p></article>
+            <article><span>MONGODB · TEMPORARY TRACKING</span><p>Append-only GPS samples for an assigned, in-progress ride. Socket.IO broadcasts authorized updates; the TTL index removes old coordinates.</p></article>
+          </div>
+        </>}
       </div>
-    </div>
   );
 }
 

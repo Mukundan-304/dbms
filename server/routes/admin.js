@@ -3,6 +3,7 @@ import { pool } from '../config/db.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { HttpError } from '../middleware/httpError.js';
 import { requireAdmin, requireAuth } from '../middleware/requireAuth.js';
+import { publishBookingStatus } from '../realtime/trackingSocket.js';
 import { requirePositiveInteger, requirePositiveNumber, requireText } from '../utils/validation.js';
 
 const router = Router();
@@ -194,6 +195,7 @@ router.patch('/bookings/:id/status', asyncHandler(async (req, res) => {
   if (!result.affectedRows) {
     throw new HttpError(409, 'Booking was not found or is already closed.');
   }
+  publishBookingStatus(bookingId, status);
   res.json({ message: `Booking marked ${status.toLowerCase().replace('_', ' ')}.` });
 }));
 

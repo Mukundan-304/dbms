@@ -1,12 +1,13 @@
 # RideFlow
 
-RideFlow is a full-stack taxi booking app built to make relational and document database concepts visible in a real booking workflow. The React client talks to an Express API, which reads and writes MySQL using `mysql2` connection pooling and prepared statements, with a separate MongoDB collection for the Database Lab CRUD demo.
+RideFlow is a full-stack taxi booking app built to make relational database concepts visible in a real booking workflow. MySQL remains the source of truth for the existing application schema and all ride operations. MongoDB is an additional store for temporary driver-location samples used by live tracking; it does not replace or duplicate relational records.
 
 ## Stack
 
 - React 18, Vite, Tailwind CSS, React Router
-- Node.js, Express, mysql2, mongodb, bcryptjs, JWT
-- MySQL 8 with InnoDB, foreign keys, checks, transactions, triggers, views, and stored procedures; MongoDB for document CRUD
+- Node.js, Express, mysql2, mongodb, Socket.IO, bcryptjs, JWT
+- MySQL 8 with InnoDB, foreign keys, checks, transactions, triggers, views, and stored procedures; MongoDB for temporary driver tracking
+- Leaflet and OpenStreetMap for the live tracking map
 - Recharts and Lucide React
 
 ## Database design
@@ -125,21 +126,23 @@ The booking page estimates direct distance between pickup and drop-off coordinat
 
 ## RDBMS demonstrations
 
-- `database/queries.sql` and the Database Lab catalog demonstrate CRUD, `INNER`/`LEFT`/`RIGHT` and multi-table joins, aggregates, `GROUP BY`/`HAVING`, subqueries, and `EXPLAIN`.
+- `database/queries.sql` and the Database Architecture query catalog demonstrate CRUD, `INNER`/`LEFT`/`RIGHT` and multi-table joins, aggregates, `GROUP BY`/`HAVING`, subqueries, and `EXPLAIN`.
 - `database/indexes.sql` adds booking-date, status-date, assignment, and payment indexes. The explorer reads index metadata from `information_schema`.
 - `database/views.sql` defines completed rides, customer booking history, driver performance, and revenue summaries.
 - `database/procedures.sql` defines `book_taxi`, `cancel_booking`, `get_customer_booking_history`, and `get_driver_performance`.
 - `database/triggers.sql` validates assignment availability, releases resources on ride completion/cancellation, records status changes, updates simulated payment status, and restricts reviews to completed rides.
 - `database/schema.sql` defines primary/foreign/unique keys, nullability, defaults, and MySQL `CHECK` constraints.
-- The admin-only Database Lab obtains schema/routine/trigger/index/constraint metadata and SQL query output from MySQL. Its Table data tab browses live rows read-only with pagination and excludes password hashes. Query execution is restricted to the built-in, read-only catalog; it is not an arbitrary SQL console.
+- The admin-only Database Architecture section obtains schema/routine/trigger/index/constraint metadata and SQL query output from MySQL. Its Table data tab browses live rows read-only with pagination and excludes password hashes. Query execution is restricted to the built-in, read-only catalog; it is not an arbitrary SQL console.
 - The ER diagram uses Chen notation: entity rectangles, attribute ovals, underlined primary keys, and relationship diamonds. Weak entities are marked with double rectangles when a primary key depends on a foreign key; the current schema uses independent primary keys.
 - The Procedures tab shows each procedure's installed MySQL definition using `SHOW CREATE PROCEDURE`, alongside a `CALL` example.
 - The transaction lab runs a complete sample booking. COMMIT persists it; ROLLBACK discards its writes. The Triggers tab explains the real ride lifecycle: assignments and booking status updates automatically invoke MySQL triggers, while the constraint demonstration rolls back its test writes.
-- The MongoDB CRUD tab creates, reads, updates, and deletes independent ride-note documents in the `lab_documents` collection (`_id`, `title`, `description`, `createdAt`, and `updatedAt`). MongoDB is optional; the tab reports an actionable error until `MONGODB_URI` points to a running instance.
+- The Driver tracking tab explains the separate database responsibilities and reads MongoDB's live tracking indexes. The existing ER diagram and MySQL schema remain unchanged.
+- Live tracking is available for rides with an assigned driver. It authorizes access against the existing MySQL booking/customer relationship, receives location updates over authenticated Socket.IO, and displays the route and driver on a Leaflet map. The admin demo simulator sends sample positions for an in-progress ride; it is a presentation tool, not a driver GPS/device integration.
+- MongoDB's `driver_locations` collection stores only `driver_id`, `booking_id` references, coordinates, speed, heading, and a server timestamp. The API creates booking/driver time indexes and a TTL index; samples expire after `TRACKING_RETENTION_DAYS` (7 days by default). No customer, driver, vehicle, payment, or booking records are copied to MongoDB.
 
 ## Setup
 
-Requirements: Node.js 18+, npm, and MySQL 8. MongoDB is optional unless you want to use the MongoDB CRUD tab.
+Requirements: Node.js 20.19+, npm, and MySQL 8. A running MongoDB instance is required for live tracking; other MySQL-backed booking features remain available when MongoDB is not configured.
 
 1. Create the database objects and sample data from the project root, in this order. The seed contains 18 customers, 9 drivers, 9 vehicles, 27 bookings, payments, reviews, and status history. Run each script once against a fresh database.
 
@@ -156,13 +159,15 @@ Requirements: Node.js 18+, npm, and MySQL 8. MongoDB is optional unless you want
 
    Or open and execute the same six files in MySQL Workbench, in that order. The database user needs permission to create the database, tables, views, triggers, and routines.
 
-2. Create the local environment file and set the MySQL credentials plus a private JWT secret. To use the optional MongoDB lab, keep or update `MONGODB_URI` to point to a running MongoDB instance:
+2. Create the local environment file and set the MySQL credentials, MongoDB connection, and a private JWT secret:
 
    ```powershell
    Copy-Item .env.example .env
    ```
 
-   Edit `.env`; set `DB_PASSWORD` for your MySQL account, replace `JWT_SECRET` with a random string of at least 24 characters, and configure `MONGODB_URI` if using MongoDB. `.env` is ignored by Git.
+   Edit `.env`; set `DB_PASSWORD` for your MySQL account, replace `JWT_SECRET` with a random string of at least 24 characters, and set `MONGODB_URI` to your running MongoDB instance. `TRACKING_RETENTION_DAYS` defaults to 7 and accepts whole days from 1 to 3650. `.env` is ignored by Git.
+
+   For a local MongoDB service on the default port, the example URI `mongodb://127.0.0.1:27017/rideflow` is ready to use. The API creates the `driver_locations` collection and its indexes when tracking is first used; no manual MongoDB setup or data migration is needed. A MongoDB Atlas URI can be used instead.
 
 3. Install packages and launch the app:
 
@@ -171,7 +176,7 @@ Requirements: Node.js 18+, npm, and MySQL 8. MongoDB is optional unless you want
    npm run dev
    ```
 
-   Open `http://127.0.0.1:5173`. The API listens at `http://127.0.0.1:4000`; `/api/health` checks the database connection.
+   Open `http://127.0.0.1:5173`. The API listens at `http://127.0.0.1:4000`; `/api/health` checks MySQL. Sign in as an admin, start an assigned ride from Ride activity, and use Track driver to demonstrate simulated live updates. Customers can open tracking only for their own assigned booking.
 
 4. Build the client for production with `npm run build`. Configure the production web server to serve `dist/` and proxy `/api` requests to the Express API.
 
@@ -211,15 +216,16 @@ All seeded customers use the same demo password. New registrations are customer 
 ```text
 database/     schema, seeds, views, procedures, triggers, indexes, query examples
 server/
-  config/     environment and MySQL connection pool
+  config/     environment, MySQL pool, and MongoDB connection
   middleware/ authentication, errors, request wrappers
-  routes/     auth, catalog, bookings, admin, database lab
-  services/   transactional booking operations
+  routes/     auth, catalog, bookings, admin, database architecture, tracking
+  services/   transactional booking and tracking operations
+  realtime/   authenticated Socket.IO tracking
 src/
   components/ navigation, layout, shared UI
   context/    authenticated session and user state
-  pages/      dashboard, booking, rides, fleet, drivers, Database Lab
+  pages/      dashboard, booking, rides, tracking, fleet, drivers, Database Architecture
   services/   API client
 ```
 
-Only the short-lived JWT is kept in tab-scoped `sessionStorage` so a page refresh does not interrupt sign-in. Customer, ride, payment, fleet, driver, and lab data are persisted in MySQL.
+Only the short-lived JWT is kept in tab-scoped `sessionStorage` so a page refresh does not interrupt sign-in. Customer, ride, payment, fleet, driver, and relational database data are persisted in MySQL; temporary GPS samples are stored in MongoDB and expire automatically.

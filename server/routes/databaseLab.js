@@ -1,12 +1,10 @@
 import { Router } from 'express';
-import { ObjectId } from 'mongodb';
 import { pool } from '../config/db.js';
-import { getMongoLabCollection } from '../config/mongodb.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { HttpError } from '../middleware/httpError.js';
 import { requireAdmin, requireAuth } from '../middleware/requireAuth.js';
 import { labQueries } from '../labCatalog.js';
-import { requirePositiveInteger, requirePositiveNumber, requireText } from '../utils/validation.js';
+import { requirePositiveInteger, requirePositiveNumber } from '../utils/validation.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
@@ -31,70 +29,6 @@ const browsableTables = new Set([
   'booking_status_audit',
 ]);
 const tablePageSize = 50;
-const mongoDocumentLimit = 100;
-
-function documentId(value) {
-  if (!/^[\da-f]{24}$/i.test(value)) {
-    throw new HttpError(400, 'Choose a valid MongoDB document ID.');
-  }
-  return new ObjectId(value);
-}
-
-function documentFields(body) {
-  return {
-    title: requireText(body.title, 'Title', 100),
-    description: requireText(body.description, 'Description', 1000),
-  };
-}
-
-function serializeMongoDocument({ _id, ...document }) {
-  return { id: _id.toHexString(), ...document };
-}
-
-router.get('/mongodb/documents', asyncHandler(async (req, res) => {
-  const collection = await getMongoLabCollection();
-  const documents = await collection.find({}, {
-    projection: { title: 1, description: 1, createdAt: 1, updatedAt: 1 },
-  }).sort({ updatedAt: -1 }).limit(mongoDocumentLimit).toArray();
-  res.json({ documents: documents.map(serializeMongoDocument) });
-}));
-
-router.post('/mongodb/documents', asyncHandler(async (req, res) => {
-  const fields = documentFields(req.body);
-  const collection = await getMongoLabCollection();
-  const now = new Date();
-  const document = { ...fields, createdAt: now, updatedAt: now };
-  const result = await collection.insertOne(document);
-  res.status(201).json({ document: serializeMongoDocument({ _id: result.insertedId, ...document }) });
-}));
-
-router.put('/mongodb/documents/:id', asyncHandler(async (req, res) => {
-  const id = documentId(req.params.id);
-  const fields = documentFields(req.body);
-  const collection = await getMongoLabCollection();
-  const result = await collection.updateOne(
-    { _id: id },
-    { $set: { ...fields, updatedAt: new Date() } },
-  );
-  if (!result.matchedCount) {
-    throw new HttpError(404, 'MongoDB document not found.');
-  }
-  const document = await collection.findOne({ _id: id });
-  if (!document) {
-    throw new HttpError(404, 'MongoDB document not found.');
-  }
-  res.json({ document: serializeMongoDocument(document) });
-}));
-
-router.delete('/mongodb/documents/:id', asyncHandler(async (req, res) => {
-  const id = documentId(req.params.id);
-  const collection = await getMongoLabCollection();
-  const result = await collection.deleteOne({ _id: id });
-  if (!result.deletedCount) {
-    throw new HttpError(404, 'MongoDB document not found.');
-  }
-  res.json({ id: req.params.id, result: 'MongoDB document deleted.' });
-}));
 
 router.get('/schema', asyncHandler(async (req, res) => {
   const [columns] = await pool.execute(

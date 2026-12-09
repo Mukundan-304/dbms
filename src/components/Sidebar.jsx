@@ -14,7 +14,7 @@ export default function Sidebar() {
       { to: '/fleet', label: 'Fleet', icon: CarFront },
       { to: '/drivers', label: 'Drivers', icon: UsersRound },
     ] : []),
-    ...(admin ? [{ to: '/database-lab', label: 'Database Lab', icon: Database, highlight: true }] : []),
+    ...(admin ? [{ to: '/database-lab', label: 'Database Architecture', icon: Database, highlight: true }] : []),
   ];
 
   return (

@@ -98,6 +98,7 @@ export default function RidesPage() {
                     <button className="text-button text-button-green" onClick={() => changeStatus(ride.bookingId, 'COMPLETED')}><Check size={14} /> Complete</button>
                     <button className="text-button text-button-red" onClick={() => changeStatus(ride.bookingId, 'CANCELLED')}>Cancel</button>
                   </>}
+                  {ride.status === 'IN_PROGRESS' && <Link className="text-button text-button-green" to={`/tracking/${ride.bookingId}`}><MapPin size={14} />Track driver</Link>}
                   {!admin && ['ASSIGNED', 'IN_PROGRESS'].includes(ride.status) && <button className="text-button text-button-red" onClick={() => cancel(ride.bookingId)}>Cancel ride</button>}
                   {!admin && ride.status === 'COMPLETED' && !ride.reviewId && <ReviewButton bookingId={ride.bookingId} onDone={loadRides} onError={setError} />}
                   {ride.paymentStatus === 'PENDING' && ['ASSIGNED', 'IN_PROGRESS'].includes(ride.status) && <label className="payment-method-control">PAYMENT

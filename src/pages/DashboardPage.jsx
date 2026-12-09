@@ -121,7 +121,7 @@ export default function DashboardPage() {
       <div className="dashboard-shortcuts">
         <Link to="/fleet" className="shortcut-card"><CarFront size={18} /><span><strong>Manage fleet</strong><small>{totals.vehicles} vehicles registered</small></span><ArrowUpRight size={16} /></Link>
         <Link to="/drivers" className="shortcut-card"><UsersRound size={18} /><span><strong>Driver directory</strong><small>{totals.drivers} people on the road</small></span><ArrowDownRight size={16} /></Link>
-        <Link to="/database-lab" className="shortcut-card"><Database size={18} /><span><strong>Explore the database</strong><small>Queries, joins & transactions</small></span><ArrowUpRight size={16} /></Link>
+        <Link to="/database-lab" className="shortcut-card"><Database size={18} /><span><strong>Database Architecture</strong><small>Schema, SQL & MongoDB tracking</small></span><ArrowUpRight size={16} /></Link>
       </div>
     </>
   );

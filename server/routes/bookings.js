@@ -4,6 +4,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { HttpError } from '../middleware/httpError.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { createBooking, getBookingHistory, cancelBooking } from '../services/bookingService.js';
+import { publishBookingStatus } from '../realtime/trackingSocket.js';
 import { requireCoordinate, requirePositiveInteger, requirePositiveNumber, requireText } from '../utils/validation.js';
 import { estimateDistanceKm } from '../../shared/route.js';
 
@@ -66,6 +67,7 @@ router.post('/', asyncHandler(async (req, res) => {
 router.post('/:bookingId/cancel', asyncHandler(async (req, res) => {
   const bookingId = requirePositiveInteger(req.params.bookingId, 'Booking ID');
   await cancelBooking(bookingId, req.user.id);
+  publishBookingStatus(bookingId, 'CANCELLED');
   return res.json({ message: 'Ride cancelled. The assigned car is available again.' });
 }));
 

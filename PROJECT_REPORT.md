@@ -15,7 +15,7 @@
 
 RideFlow is a full-stack taxi-booking application developed to demonstrate relational database management concepts through a working application. Customers can create accounts, sign in, request rides, review ride history, and submit reviews for completed rides. Administrators can monitor bookings, manage fleet and driver information, update ride status, and inspect database structures and records.
 
-The client is built with React and communicates with a Node.js/Express API. The API uses MySQL for persistent application data. The database implements relational tables, keys, constraints, indexes, views, stored procedures, transactions, and triggers. A restricted Database Lab presents these concepts using live metadata and prepared read-only queries.
+The client is built with React and communicates with a Node.js/Express API. MySQL remains the primary database for all existing application data and relational operations. MongoDB is used only for temporary driver-location samples in the live tracking feature. The relational database implements tables, keys, constraints, indexes, views, stored procedures, transactions, and triggers; the admin-only Database Architecture section presents these concepts using live metadata and prepared read-only queries.
 
 ## 2. Problem statement and objectives
 
@@ -31,16 +31,19 @@ The project objectives are to:
 
 ## 3. Technology stack and architecture
 
-- **Frontend:** React 18, Vite, React Router, Tailwind CSS, Recharts, and Lucide icons.
-- **Backend:** Node.js and Express.
+- **Frontend:** React 18, Vite, React Router, Leaflet, Recharts, and Lucide icons.
+- **Backend:** Node.js, Express, and Socket.IO.
 - **Database access:** `mysql2` connection pool and parameterized queries.
-- **Database:** MySQL 8 with InnoDB.
+- **Primary database:** MySQL 8 with InnoDB.
+- **Tracking database:** MongoDB `driver_locations` collection for expiring GPS samples only.
 - **Authentication:** bcryptjs password hashing and JSON Web Tokens (JWT).
 
 ```mermaid
 flowchart LR
   Browser[React client] -->|HTTP / JSON| API[Express API]
   API -->|Prepared queries and procedures| DB[(MySQL rideflow)]
+  API -->|Temporary location samples| Mongo[(MongoDB driver_locations)]
+  API -->|Authenticated live events| Browser
   API --> Auth[JWT and role checks]
 ```
 
@@ -62,7 +65,8 @@ In local development, `npm run dev` starts the client at `http://127.0.0.1:5173`
 - Dashboard statistics, booking activity, payment summaries, and fleet availability.
 - Fleet and driver management.
 - Ride activity review and controls to start, complete, or cancel eligible rides.
-- Admin-only Database Lab, including schema/ER views, joins, prepared query catalog, table data, transactions, triggers, procedures, constraints, and index/EXPLAIN sections.
+- Admin-only Database Architecture section, including the existing schema/ER diagram, joins, prepared query catalog, table data, transactions, triggers, procedures, constraints, and index/EXPLAIN sections.
+- Live driver tracking for assigned rides, with an interactive Leaflet map and authenticated Socket.IO location/status updates. An admin-controlled simulator demonstrates the feed; it is not connected to a physical driver's device.
 
 Administrator access is checked by the API as well as by frontend routes. Public registration creates customer accounts; it does not provide a role-selection or self-elevation option.
 
@@ -109,7 +113,7 @@ Booking and payment fare values are retained as historical snapshots. They prese
 
 ### Queries and joins
 
-[`database/queries.sql`](./database/queries.sql) and the Database Lab catalog provide examples of CRUD operations and read queries using `INNER JOIN`, `LEFT JOIN`, `RIGHT JOIN`, multi-table joins, aggregates, `GROUP BY`, `HAVING`, subqueries, and `EXPLAIN`. The Lab executes only catalogued read-only queries; it is not an arbitrary SQL console.
+[`database/queries.sql`](./database/queries.sql) and the Database Architecture query catalog provide examples of CRUD operations and read queries using `INNER JOIN`, `LEFT JOIN`, `RIGHT JOIN`, multi-table joins, aggregates, `GROUP BY`, `HAVING`, subqueries, and `EXPLAIN`. The catalog executes only approved read-only queries; it is not an arbitrary SQL console.
 
 ### Indexes
 
@@ -135,7 +139,7 @@ These present commonly used joined or aggregated data without duplicating those 
 - **`get_customer_booking_history`** returns a customer’s history using the history view.
 - **`get_driver_performance`** returns a driver’s performance data using the performance view.
 
-The API invokes the booking and cancellation procedures as part of the corresponding application flows. The admin Database Lab shows the installed procedure definitions and `CALL` examples.
+The API invokes the booking and cancellation procedures as part of the corresponding application flows. The admin Database Architecture section shows the installed procedure definitions and `CALL` examples.
 
 ### Triggers
 
@@ -151,7 +155,7 @@ Triggers run automatically when the matching database operation occurs. For exam
 
 ### Transactions and constraints
 
-The booking procedure wraps related writes in a transaction so they succeed or roll back together. The Database Lab also demonstrates transaction outcomes and a constraint check using test writes that are rolled back.
+The booking procedure wraps related writes in a transaction so they succeed or roll back together. The Database Architecture section also demonstrates transaction outcomes and a constraint check using test writes that are rolled back.
 
 ## 7. Authentication and data handling
 
@@ -166,13 +170,16 @@ The booking procedure wraps related writes in a transaction so they succeed or r
 
 [`database/seed.sql`](./database/seed.sql) inserts demonstration records for customers, drivers, vehicles, locations, bookings, payments, reviews, and status history. New registrations and normal booking actions are stored in the connected MySQL `rideflow` database. Seed data is distinct from records created through the application.
 
+MongoDB stores only temporary location samples in `driver_locations`; `driver_id` and `booking_id` are references to existing MySQL rows. It contains no copied customer, driver, vehicle, booking, or payment records. The API creates indexes by booking/time and driver/time plus a timestamp TTL index. The retention period defaults to 7 days and can be set with `TRACKING_RETENTION_DAYS`. Booking ownership, driver assignment, and ride status are checked against MySQL before tracking access or simulator updates.
+
 ## 9. Testing and verification
 
-The project includes Node.js tests for the curated query catalog, input validation, and route-distance calculation. The latest validation performed for this report found:
+The project includes Node.js tests for the curated query catalog, general and tracking input validation, and route-distance calculation. Validation for this implementation found:
 
-- `npm test`: **7 tests passed**.
+- `npm test`: **8 tests passed**.
 - `npm run build`: **production client build succeeded**.
-- Registration and sign-in, API/database health, admin access, fare quotes, and selected Database Lab endpoints were exercised against the local MySQL setup during development.
+- `npm audit`: **0 vulnerabilities**.
+- Local integration checks confirmed MySQL health, admin authentication, the MongoDB `driver_locations` collection and all four indexes (including the seven-day TTL), protected architecture access, and a simulated location being stored and broadcast through Socket.IO. The temporary test sample was removed afterward.
 
 The live database checks describe the development environment used during implementation; they are not a claim of production deployment or load testing.
 
@@ -186,7 +193,7 @@ The live database checks describe the development environment used during implem
 
 ## 11. Conclusion
 
-RideFlow implements a complete database-backed ride-booking workflow and uses it to demonstrate relational design and practical MySQL concepts. The main application features work through an Express API, while the Database Lab presents the underlying tables, relationships, queries, procedures, triggers, constraints, and indexes. The core schema is designed with 3NF principles, while retaining fare snapshots deliberately for historical accuracy.
+RideFlow implements a complete database-backed ride-booking workflow and uses it to demonstrate relational design and practical MySQL concepts. The main application features work through an Express API, while the Database Architecture section presents the existing tables, relationships, queries, procedures, triggers, constraints, and indexes. MongoDB supplements this foundation only with temporary driver-location samples for live tracking. The core schema is designed with 3NF principles, while retaining fare snapshots deliberately for historical accuracy.
 
 ## 12. Project references
 

@@ -8,7 +8,7 @@ const titles = {
   '/rides': 'Ride history',
   '/fleet': 'Fleet',
   '/drivers': 'Drivers',
-  '/database-lab': 'Database Lab',
+  '/database-lab': 'Database Architecture',
 };
 
 export default function AppShell() {
@@ -23,7 +23,7 @@ export default function AppShell() {
         <header className="topbar">
           <div className="topbar-heading">
             <span className="eyebrow">{date}</span>
-            <h1>{titles[location.pathname] || 'RideFlow'}</h1>
+            <h1>{location.pathname.startsWith('/tracking/') ? 'Live driver tracking' : titles[location.pathname] || 'RideFlow'}</h1>
           </div>
           <div className="topbar-user">
             <span className="online-dot" />
